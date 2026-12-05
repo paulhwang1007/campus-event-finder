@@ -235,42 +235,6 @@ export async function deleteEventPhoto(path: string): Promise<void> {
   await supabase.storage.from(PHOTO_BUCKET).remove([path]);
 }
 
-/**
- * Demo reset for usability tests: clears this user's swipes, RSVPs and reports, deletes the
- * events they posted (with their photos), and re-anchors the demo events' times to now, so the
- * next participant starts from the seed state.
- */
-export async function resetDemo(): Promise<void> {
-  const userId = await currentUserId();
-  const { data: mine, error: listError } = await supabase
-    .from('events')
-    .select('photo_path')
-    .eq('organizer_id', userId);
-  if (listError) throw listError;
-
-  const results = await Promise.all([
-    supabase.from('event_responses').delete().eq('user_id', userId),
-    supabase.from('event_reports').delete().eq('reporter_id', userId),
-    supabase.from('events').delete().eq('organizer_id', userId),
-  ]);
-  const failed = results.find((r) => r.error);
-  if (failed?.error) throw failed.error;
-
-  const photos = mine.map((e) => e.photo_path as string | null).filter((p): p is string => !!p);
-  if (photos.length > 0) await supabase.storage.from(PHOTO_BUCKET).remove(photos);
-
-  await refreshDemoEvents();
-}
-
-/**
- * Moves the seeded demo events to times relative to now, so "happening now" really is.
- * Best effort: if the database function isn't installed yet (migration 005), times just stay put.
- */
-export async function refreshDemoEvents(): Promise<void> {
-  const { error } = await supabase.rpc('refresh_demo_events');
-  if (error) console.warn('Could not refresh demo event times', error);
-}
-
 export async function fetchMyResponses(): Promise<{ eventId: string; status: ResponseStatus }[]> {
   const userId = await currentUserId();
   const { data, error } = await supabase

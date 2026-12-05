@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findPlace } from './places';
 
 describe('findPlace', () => {
-  it('matches the seeded location names', () => {
+  it('matches known Cornell place names', () => {
     for (const name of ['Mann Library', 'Duffield Atrium', 'Noyes', 'Willard Straight', 'Arts Quad', 'Fall Creek Gorge Trail']) {
       expect(findPlace(name)?.name).toBe(name);
     }

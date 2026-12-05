@@ -1,4 +1,4 @@
--- Campus Event Finder schema. Run once in the Supabase SQL editor, then run seed.sql.
+-- Campus Event Finder schema. Run once in the Supabase SQL editor.
 -- After running, enable the signup hook: Authentication → Hooks → "Before User Created"
 -- → Postgres function → public.hook_before_user_created.
 
@@ -93,7 +93,6 @@ create table if not exists public.events (
   category          text not null check (category in ('sports', 'arts', 'food', 'outdoors', 'games', 'study', 'services')),
   organizer_type    text not null check (organizer_type in ('student', 'club')),
   organizer_name    text not null,
-  -- null for seeded demo events whose organizers aren't real accounts
   organizer_id      uuid references public.profiles (id) on delete cascade,
   organizer_net_id  text not null,
   start_at          timestamptz not null,
@@ -246,10 +245,10 @@ create trigger enforce_event_capacity
   before insert or update of status on public.event_responses
   for each row execute function public.enforce_event_capacity();
 
--- ═════════════ Host updates, reports, event photos, demo reset (same as migrations/003) ═════════════
+-- ═════════════ Host updates, reports, event photos (same as migrations/003) ═════════════
 -- ───────────────────────── Event photos ─────────────────────────
 
--- Path inside the "event-photos" storage bucket, e.g. "<user id>/<uuid>.jpg" or "seed/pickup-basketball-run.jpg".
+-- Path inside the "event-photos" storage bucket, e.g. "<user id>/<uuid>.jpg".
 alter table public.events add column if not exists photo_path text;
 
 -- The view selects e.*, so rebuild it to pick up the new column. It has to be dropped first:
@@ -388,9 +387,9 @@ create policy "Users can withdraw their own reports"
   on public.event_reports for delete to authenticated
   using (reporter_id = auth.uid() and public.is_cornell());
 
--- ───────────────────────── Demo reset ─────────────────────────
+-- ───────────────────────── Deleting events ─────────────────────────
 
--- Lets "Reset demo" remove events the tester posted, so the next participant starts clean.
+-- Hosts can delete their own events.
 drop policy if exists "Organizers can delete their own events" on public.events;
 create policy "Organizers can delete their own events"
   on public.events for delete to authenticated
@@ -480,83 +479,6 @@ $$;
 revoke execute on function public.edit_event(uuid, text, text, text, text, text, timestamptz, timestamptz, text, int, text, jsonb) from anon, public;
 grant execute on function public.edit_event(uuid, text, text, text, text, text, timestamptz, timestamptz, text, int, text, jsonb) to authenticated;
 
--- ═════════════ Demo event refresh (same as migrations/005) ═════════════
--- Each seeded event remembers its offset from "seed time", e.g. +30 hours or -30 minutes
--- ("happening now"). Null for events posted in the app, which are never moved.
-alter table public.events add column if not exists seed_start_offset interval;
-alter table public.events add column if not exists seed_end_offset interval;
-
--- Existing seeded rows were all created at seed time, so their offsets can be recovered exactly.
-update public.events
-set seed_start_offset = start_at - created_at,
-    seed_end_offset = end_at - created_at
-where organizer_id is null and seed_start_offset is null;
-
--- The view selects e.*, so rebuild it to include the new columns (see 003 for why it's dropped first).
-drop view if exists public.events_with_counts;
-create view public.events_with_counts as
-  select
-    e.*,
-    (
-      select count(*)::int
-      from public.event_responses r
-      where r.event_id = e.id and r.status in ('interested', 'going')
-    ) as interested_count,
-    (
-      select count(*)::int
-      from public.event_responses r
-      where r.event_id = e.id and r.status = 'going'
-    ) as going_count
-  from public.events e
-  where public.is_cornell();
-
-revoke all on public.events_with_counts from anon, public;
-grant select on public.events_with_counts to authenticated;
-
--- Moves every seeded event to now() + its offset. Events keep their ids, so saves, RSVPs and
--- host updates on them survive. Seeded host updates move by the same amount, so
--- "posted 3 hours ago" stays true. Runs with elevated rights because seeded events have no host.
-create or replace function public.refresh_demo_events()
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  -- Shift updates first, while start_at still holds the previous anchor time.
-  update public.event_updates u
-  set created_at = u.created_at + (now() - (e.start_at - e.seed_start_offset))
-  from public.events e
-  where u.event_id = e.id
-    and e.organizer_id is null
-    and e.seed_start_offset is not null;
-
-  update public.events
-  set start_at = now() + seed_start_offset,
-      end_at = now() + seed_end_offset
-  where organizer_id is null
-    and seed_start_offset is not null
-    and seed_end_offset is not null;
-end;
-$$;
-
--- Signed-in users (Reset demo) and the scheduled job (runs as the owner) may call it.
-revoke execute on function public.refresh_demo_events() from anon, public;
-grant execute on function public.refresh_demo_events() to authenticated;
-
--- Daily refresh at 13:00 UTC (9 AM Ithaca time in winter, 8 AM in summer), as a safety net.
--- If pg_cron can't be enabled from SQL on this project, enable it under
--- Database → Extensions → pg_cron, then run this file again.
-do $$
-begin
-  create extension if not exists pg_cron with schema pg_catalog;
-  perform cron.schedule('refresh-demo-events', '0 13 * * *', 'select public.refresh_demo_events()');
-  raise notice 'Scheduled daily demo refresh (job "refresh-demo-events").';
-exception when others then
-  raise notice 'Could not schedule the daily refresh (%). Enable pg_cron under Database → Extensions and run this file again. Reset demo still refreshes times.', sqlerrm;
-end;
-$$;
-
 -- ═════════════ Map pins (same as migrations/006) ═════════════
 -- location_name stays the text people read ("Mann Library, 2nd floor"); these are where the pin goes.
 alter table public.events add column if not exists location_lat double precision;
@@ -567,31 +489,6 @@ alter table public.events add constraint events_location_coords_check check (
   (location_lat is null and location_lng is null)
   or (location_lat between -90 and 90 and location_lng between -180 and 180)
 );
-
--- Give the seeded demo events pins at their Cornell spots (same list as src/data/places.ts).
-update public.events e
-set location_lat = p.lat, location_lng = p.lng
-from (values
-  ('Mann Library', 42.4487, -76.4763),
-  ('Duffield Atrium', 42.4446, -76.4826),
-  ('Noyes', 42.4462, -76.488),
-  ('Willard Straight', 42.4465, -76.4856),
-  ('Appel Commons', 42.4536, -76.4775),
-  ('Arts Quad', 42.449, -76.484),
-  ('Beebe Lake', 42.451, -76.477),
-  ('Libe Slope', 42.4475, -76.486),
-  ('Helen Newman', 42.4529, -76.4777),
-  ('Teagle', 42.446, -76.479),
-  ('Collegetown', 42.441, -76.485),
-  ('Fall Creek Gorge Trail', 42.4525, -76.4825),
-  ('Statler Hall', 42.4459, -76.4818),
-  ('Schoellkopf Field', 42.4442, -76.4775),
-  ('Olin Library', 42.4478, -76.4844),
-  ('Klarman Hall', 42.4493, -76.4831),
-  ('Uris Hall', 42.4471, -76.4819),
-  ('Gates Hall', 42.445, -76.481)
-) as p(name, lat, lng)
-where e.organizer_id is null and e.location_name = p.name and e.location_lat is null;
 
 -- The view selects e.*, so rebuild it to include the new columns (see 003 for why it's dropped first).
 drop view if exists public.events_with_counts;

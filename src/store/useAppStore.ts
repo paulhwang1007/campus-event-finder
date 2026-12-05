@@ -59,7 +59,6 @@ interface AppState {
   editEvent: (eventId: string, input: EventEditInput, photo: PhotoChange, note?: string) => Promise<boolean>;
   postUpdate: (eventId: string, input: NewUpdateInput) => Promise<boolean>;
   reportEvent: (eventId: string, reason: ReportReason, note?: string) => Promise<boolean>;
-  resetDemo: () => Promise<boolean>;
   /** Saves the profile, and the profile photo if it changed. Throws on failure. */
   updateProfile: (input: ProfileInput, avatar?: PhotoChange) => Promise<void>;
 
@@ -369,20 +368,6 @@ export const useAppStore = create<AppState>()(
           return optimistic({ reportedIds: [...reportedIds, eventId] }, () =>
             api.reportEvent(eventId, reason, note),
           );
-        },
-
-        resetDemo: async () => {
-          try {
-            await api.resetDemo();
-          } catch (err) {
-            console.error('Demo reset failed', err);
-            get().showToast(friendlyError(err), { tone: 'error' });
-            return false;
-          }
-          set({ lastSeenUpdateAt: {} });
-          await get().load();
-          get().showToast('Demo reset. Everything is back to the starting state.');
-          return true;
         },
 
         updateProfile: async (input, avatar) => {
