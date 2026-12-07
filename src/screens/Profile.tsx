@@ -28,6 +28,8 @@ export function Profile() {
   const events = useAppStore((s) => s.events);
   const confirmedIds = useAppStore((s) => s.confirmedIds);
   const reportedIds = useAppStore((s) => s.reportedIds);
+  const deleteAccount = useAppStore((s) => s.deleteAccount);
+  const [deleting, setDeleting] = useState(false);
   const [tab, setTab] = useState<Tab>('going');
 
   const now = useMemo(() => new Date(), [events, confirmedIds, reportedIds]);
@@ -132,6 +134,22 @@ export function Profile() {
             onClick={() => void signOut()}
           >
             Sign out
+          </button>
+          <button
+            type="button"
+            className="profile__account-item profile__account-item--danger"
+            disabled={deleting}
+            onClick={async () => {
+              const ok = window.confirm(
+                "Delete your account?\n\nThis permanently deletes your profile and photo, the events you're hosting (guests will no longer see them), and your saves and RSVPs. This can't be undone.",
+              );
+              if (!ok) return;
+              setDeleting(true);
+              const deleted = await deleteAccount();
+              if (!deleted) setDeleting(false);
+            }}
+          >
+            {deleting ? 'Deleting account…' : 'Delete account'}
           </button>
         </div>
       </section>

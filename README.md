@@ -46,6 +46,7 @@ Hosts see their own events in the Swipe view, marked "Your event". Swiping eithe
 - Hosts edit events through the `edit_event` function (migration 004). It checks the caller is the host, refuses spots below the number already going, and posts "Time changed…" / "Location changed…" updates in the same transaction.
 - `event_reports`: one row per (reporter, event). Reported events are hidden from the reporter only; there's no moderation queue yet.
 - `events_with_counts`: view the app reads from; adds `interested_count` (interested + going) and `going_count`.
+- Profile → **Delete account** calls `delete_account()` (migration 011), which deletes the sign-in; the profile, hosted events, and the user's saves, RSVPs and reports are removed with it. The app then removes their photos from storage.
 - A trigger on `event_responses` refuses "going" when the event is full or cancelled, so capacity holds even if two people join at once.
 
 Access rules (row level security) only let @cornell.edu users read data, and only let each user change their own responses and events.

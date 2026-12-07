@@ -331,6 +331,33 @@ export async function updateProfile(input: ProfileInput): Promise<User> {
   return toUser(data as ProfileRow);
 }
 
+/**
+ * Permanently deletes the signed-in account (see migration 011): profile, hosted events, and
+ * all their saves, RSVPs and reports. Photos are removed afterwards, best effort, so a failed
+ * delete never leaves an account with its photos already gone. Then signs out on this device.
+ */
+export async function deleteAccount(): Promise<void> {
+  const userId = await currentUserId();
+  const [profile, hosted] = await Promise.all([
+    supabase.from('profiles').select('avatar_path').eq('id', userId).single(),
+    supabase.from('events').select('photo_path').eq('organizer_id', userId),
+  ]);
+  if (profile.error) throw profile.error;
+  if (hosted.error) throw hosted.error;
+
+  const { error } = await supabase.rpc('delete_account');
+  if (error) throw error;
+
+  const photos = [profile.data.avatar_path, ...hosted.data.map((e) => e.photo_path)].filter(
+    (p): p is string => typeof p === 'string' && p.length > 0,
+  );
+  if (photos.length > 0) {
+    const { error: photoError } = await supabase.storage.from(PHOTO_BUCKET).remove(photos);
+    if (photoError) console.warn('Could not remove photos for deleted account', photoError);
+  }
+  await supabase.auth.signOut({ scope: 'local' });
+}
+
 export async function cancelEvent(eventId: string): Promise<void> {
   const { error } = await supabase.from('events').update({ cancelled: true }).eq('id', eventId);
   if (error) throw error;

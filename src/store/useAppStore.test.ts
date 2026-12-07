@@ -14,6 +14,7 @@ vi.mock('../lib/api', () => ({
   fetchMyReportedIds: vi.fn(),
   updateProfile: vi.fn(),
   setAvatarPath: vi.fn(),
+  deleteAccount: vi.fn(),
 }));
 vi.mock('../lib/supabase', () => ({ supabase: {} }));
 
@@ -330,5 +331,30 @@ describe('updateProfile with a profile photo', () => {
     ).rejects.toThrow('offline');
     expect(api.deleteEventPhoto).toHaveBeenCalledWith('me/avatar-new.jpg');
     expect(api.deleteEventPhoto).not.toHaveBeenCalledWith('me/avatar-old.jpg');
+  });
+});
+
+describe('deleteAccount', () => {
+  it('clears everything after the account is deleted', async () => {
+    vi.mocked(api.deleteAccount).mockResolvedValue();
+    useAppStore.setState({ lastSeenUpdateAt: { a: '2026-01-01T00:00:00.000Z' } });
+
+    const ok = await useAppStore.getState().deleteAccount();
+
+    const state = useAppStore.getState();
+    expect(ok).toBe(true);
+    expect(state.events).toEqual([]);
+    expect(state.savedIds).toEqual([]);
+    expect(state.lastSeenUpdateAt).toEqual({});
+  });
+
+  it('keeps everything and shows an error if deletion fails', async () => {
+    vi.mocked(api.deleteAccount).mockRejectedValue(new Error('offline'));
+
+    const ok = await useAppStore.getState().deleteAccount();
+
+    expect(ok).toBe(false);
+    expect(useAppStore.getState().savedIds).toEqual(['a']);
+    expect(useAppStore.getState().toast?.tone).toBe('error');
   });
 });

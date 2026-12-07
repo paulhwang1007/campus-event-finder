@@ -55,6 +55,8 @@ interface AppState {
   /** Uploads the photo first (if any), then creates the event. Resolves to the new event's id. */
   createEvent: (input: NewEventInput, photo?: Blob | null) => Promise<string>;
   cancelEvent: (eventId: string) => Promise<boolean>;
+  /** Permanently deletes the account and signs out. Resolves false (with an error toast) on failure. */
+  deleteAccount: () => Promise<boolean>;
   /** Host edit. Time or location changes also post an update so people who saved it are told. */
   editEvent: (eventId: string, input: EventEditInput, photo: PhotoChange, note?: string) => Promise<boolean>;
   postUpdate: (eventId: string, input: NewUpdateInput) => Promise<boolean>;
@@ -294,6 +296,19 @@ export const useAppStore = create<AppState>()(
             if (photoPath) void api.deleteEventPhoto(photoPath).catch(() => {});
             throw err;
           }
+        },
+
+        deleteAccount: async () => {
+          try {
+            await api.deleteAccount();
+          } catch (err) {
+            console.error('Account deletion failed', err);
+            get().showToast(friendlyError(err), { tone: 'error' });
+            return false;
+          }
+          set({ lastSeenUpdateAt: {} });
+          get().clear();
+          return true;
         },
 
         cancelEvent: async (eventId) => {
