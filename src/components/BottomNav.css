@@ -1,6 +1,7 @@
 .bottom-nav {
   flex: none;
-  margin: 0 var(--space-4) var(--space-3);
+  /* Clears the home indicator on phones that report one. */
+  margin: 0 var(--space-4) max(var(--space-3), env(safe-area-inset-bottom));
   padding: 6px var(--space-2);
   display: flex;
   justify-content: space-between;
@@ -48,4 +49,12 @@
 
 .bottom-nav__icon svg {
   flex: none;
+}
+
+/* In the iPhone 16 frame on a computer: leave the home-indicator space (34pt) under the nav,
+   the way the top leaves room for the status bar. */
+@media (min-width: 500px) {
+  .bottom-nav {
+    margin-bottom: 34px;
+  }
 }
