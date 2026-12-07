@@ -50,11 +50,3 @@
 .bottom-nav__icon svg {
   flex: none;
 }
-
-/* In the iPhone 16 frame on a computer: leave the home-indicator space (34pt) under the nav,
-   the way the top leaves room for the status bar. */
-@media (min-width: 500px) {
-  .bottom-nav {
-    margin-bottom: 34px;
-  }
-}

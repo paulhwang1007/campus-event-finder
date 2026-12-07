@@ -104,18 +104,6 @@ a {
   overflow: hidden;
 }
 
-/* Main tab screens leave more air above the page heading, as in the Figma. */
-.screen--main {
-  --screen-pad-top: 56px;
-}
-
-/* Short phones (iPhone SE / mini): less air above the heading so the swipe deck fits. */
-@media (max-height: 700px) {
-  .screen--main {
-    --screen-pad-top: var(--space-5);
-  }
-}
-
 /* Red display heading at the top of each main screen. */
 .page-heading {
   margin: 0;

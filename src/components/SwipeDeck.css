@@ -121,11 +121,12 @@
 }
 
 .swipe-deck__chevron--left {
-  left: calc(-1 * var(--space-4));
+  /* Straddles the card edge but stays clear of the screen edge. */
+  left: calc(-1 * var(--space-3));
 }
 
 .swipe-deck__chevron--right {
-  right: calc(-1 * var(--space-4));
+  right: calc(-1 * var(--space-3));
 }
 
 .swipe-deck__actions {
